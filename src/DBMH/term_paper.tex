@@ -1,0 +1,898 @@
+\documentclass[conference]{IEEEtran}
+
+\newcommand{\topic}{A Survey-Guided Exploration of FPGA-Accelerated Operators in Hybrid Systems}
+
+\newcommand{\studentlist}{Jamil Osoria Peralta.}
+\newcommand{\studentliststr}{Jamil Osoria Peralta}
+
+\usepackage{./01-src/head}
+
+\title{\topic}
+\author{
+    \IEEEauthorblockN{Jamil Osoria Peralta}
+    \IEEEauthorblockA{
+        % Optional: anonymisierte Institution
+        % "Department of Computer Science"\\
+        % "Anonymous University"\\
+        Email: Jamil.Osoria.Peralta@Uni-Hamburg.DE
+    }
+}
+
+\begin{document}
+    \maketitle
+
+    \begin{abstract}
+        When comparing access times of large data storages to on-board memory (RAM), a significant gap becomes evident.
+        This also holds true when contrasting the efficiency of \textit{general-purpose processors} (GPPs) and \textit{programmable logic devices} (PLDs) for specialised tasks.
+        Therefore, traditional CPU-based architectures may struggle to meet the performance demands of modern computational tasks.
+        This highlights the potential of heterogeneous systems.
+        In those systems, specialised accelerators work in conjunction with GPPs to optimise data handling and processing speeds.
+        This term paper examines the current\footnote{This assessment is based on a 2018 survey paper that serves as a primary reference for this term paper.} state of research on accelerator frameworks and shows a concrete approach for operator acceleration in column-oriented analytical database systems, focussing specifically on a scan operation.
+    \end{abstract}
+
+    \section{Introduction}
+
+    To illustrate the performance gap between memory and storage access, consider a typical consumer-grade desktop system --- not specifically designed for mass storage --- equipped with dual-channel DDR5 RAM at \SI{6\,400}{\mega\T\per\s} and a CAS-latency of 32 and WD Black SN850X M.2 SSDs.
+    The RAM has a latency for accesses of roughly \SI{10}{\nano\s}\footnote{This result is yielded by the calculation $\frac{32}{0.5\cdot\SI{6\,400}{\mega\T\per\s} \cdot \SI{1\,000}{\nano\s}}$.}, while the SSDs have a latency of 678.7$\,\mu$\si{\s} \cite{sn850x_review}.
+    In CPU clock cycles for an Intel Core i7-13700 at a maximum boost clock rate of \SI{5.2}{\giga\hertz}, this equals $53$ cycles for the RAM modules vs. $3.535$ million cycles for the M.2 SSDs, making the access of RAM roughly $67$ thousand times faster than the access to the SSD storage.
+    
+    The takeaway is that modern SSDs offer impressive sequential throughput, but they are still orders of magnitudes slower in terms of access latency and effective bandwidth in comparison to main memory, especially regarding random access patterns.
+
+    For current purposes, it is therefore appropriate to work in-memory.
+    This means that data is processed directly in the main memory, rather than being transferred to hard drives or SSDs, which significantly reduces access times.
+
+    Furthermore, consumer CPUs such as the Intel Core i7-13700 mentioned above are GPPs designed to efficiently handle a wide range of arithmetic and logical operations.
+    They do, though, often lack efficiency in terms of energy consumption and performance for specialised tasks.
+    At the other end of the architectural spectrum are \textit{application-specific integrated circuits} (ASICs) --- which are custom-designed for a fixed set of operations, offering maximal power and performance efficiency, at the cost of reconfigurability.
+    PLDs can be placed somewhere in between.
+    PLDs combine some degree of flexibility with task-specific optimisation.
+    An instance of a PLD is a \textit{field programmable gate array} (FPGA)~\cite{10.1145/2436256.2436271}.
+    FPGAs have programmable logic cells that could be used to implement arbitrary logic functions, making them a good platform for special use cases, for instance as for database operations optimised processors.
+
+    In Section II, the term paper will clarify the challenges raised in the survey by \textsc{P. Papaphilippou} and \textsc{W. Luk}~\cite{8533481} regarding hybrid systems with FPGA integration.
+    In section III this term paper will give an overview of classifications and their application areas for FPGA-based acceleration, drawing again on the survey by \textsc{P. Papaphilippou} and \textsc{W. Luk}.
+    To illustrate the topic, section IV discusses a concrete use case: the integration of FPGAs into a hybrid system for optimising analytical column scans, as investigated by \textsc{N.~J.~Lisa}~et~al.~\cite{Lisa2018ColumnSA}.
+    Finally, Section V summarises alternative system architectures beyond CPU--FPGA hybrids and outlines future directions identified in the survey.
+    Section VI concludes the term paper by reflecting on the key insights and discussing possible implications for future database system designs.
+
+    \section{Challenges of Modern FPGA Technology}
+
+    PLDs such as FPGAs can be tailored to achieve the desired functionality.
+    Nevertheless, it is important to realise that they also present certain challenges.
+    In particular, the survey indicates two challenges, which are explained below.
+
+    \subsection{Main Memory Throughput}
+
+    The first challenge pointed out by the survey is the main memory throughput of FPGAs.
+    
+    A requirement for database accelerators is the ability to stream large volumes of data.
+    But there are multiple factors reducing the maximum throughput of data.
+    There are hardware limitations of the interconnect.
+    PCIe lanes for example are limited in bandwidth (take \SI{6.5}{\giga\byte\per\s} per link) and in number.
+    Furthermore, communication protocols (e.\,g. used over PCI Express or NVLink) are needed, causing and overhead, thus reducing the effective throughput.
+    It should also be noted that some systems (Intel's HARP v1 as mentioned in the survey) integrate FPGAs that do not have their own large memory.
+    In those systems, data must be obtained through the CPU, increasing the data path length and adding more overhead.
+
+    Systems addressing this problem may use multiple FPGA solutions that include multiple PCIe links instead of one.
+    This helps parallelising data streams to achieve a theoretical total throughput of multiples of \SI{6.5}{\giga\byte\per\s}.
+    In such setups, the aggregate DRAM of all FPGAs can rival or exceed that of the CPU, making them suitable for in-memory database systems.
+    
+    Additionally, there are systems on chip (SoCs), where the CPU cores and the FPGA share a large memory (DRAM) at the same speed.
+    However, such SoCs are often deployed in non-uniform memory access (NUMA) systems, where the main host CPU and the FPGA belong to different memory domains.
+    This introduces additional latency and reducing effective bandwidth, even when DRAM is shared.
+    
+    Furthermore, on-chip or DRAM memory of the FPGA can be used as a cache or scratchpad.
+    For example, they can be used to store lookup tables and issue parallel memory requests to hide latency, as demonstrated in cache-inspired designs.
+
+    Other approaches that indirectly address the bandwidth bottleneck include systemic pre-fetching or optimising datasets in regard to pre-specified needs.
+    This does not improve the maximum throughput in any way, but rather minimises the capacity utilisation of the bandwidth.
+
+    \subsection{Latency}
+
+    Integrating a component into a system naturally induces latency.
+    This latency stems from various factors, i.\,e. from I/O and data transfer overhead or pipeline delays.
+    Furthermore, FPGAs inherently run at lower clock frequencies than CPUs (e.\,g. $\sim$100--300\,\si{\mega\hertz} vs $\sim$1--5\,\si{\giga\hertz}).
+    While the FPGA may only take a few cycles performing an operation, the wall-clock time for those cycles is larger than for CPU cycles.
+
+    While the FPGA-induced latency is often negligible for streaming workloads, it can especially become significant in irregular access patterns.
+    Accelerators for hash joins are particularly affected by irregular access patterns, as the join process depends on indirect memory references.
+    
+    \section{Accelerator Classifications}
+
+    The survey highlights two main classes into which accelerator-related work can be divided: \textit{frameworks} and \textit{specialised accelerators}.
+    The frameworks class encompasses work that provides both a software and a hardware stack to accelerate user-defined operations.
+    The specialised accelerator class includes work that proposes database processors designed to perform a pre-defined subset of (common) queries.
+
+    \subsection{Acceleration Frameworks}
+
+    The frameworks class is further subdivided into the \textit{database-specific} and \textit{general-purpose} acceleration frameworks.
+
+    \textit{Database-specific frameworks} provide a tightly integrated hardware--software stack tailored to database engines\footnote{The survey leans toward a case-based narrative for defining database-specific frameworks, primarily describing individual systems.
+    These examples are taken as the basis for generalisation here.}.
+    Some database-specific accelerator frameworks provide user programmability to enable user-directed deployment --- i.\,e.  through UDF (user defined function) functionality  in MonetDB.
+    And some other frameworks come in form of extensions by providing a baseline of functions designed for FPGA-based execution --- i.\,e. regular expression, skyline and stochastic gradient descent via DoppioDB.
+    This type of framework especially serves the purpose of analytical relational data examination.
+
+    \textit{General-purpose frameworks} are not explicitly designed for database systems.
+    However, they can be meaningful additions to complete systems aiming to accelerate database operations on FPGAs.
+    An example given in the survey is a virtualisation service framework in data centers that targets a wider range of applications.
+    With minimal arbitration latency, this framework uses partial reconfiguration and virtualised FPGA resources (VFRs) to enable secure and efficient sharing of FPGA resources among clients.
+    Another type of general-purpose framework discussed in the survey includes \textit{high-level synthesis} (HLS) toolchains such as MaxCompiler.
+    HLS toolchains provide a development environment that allows hardware accelerators to be described using high-level programming languages such as C, C++ or Python, instead of hardware description languages like VHDL or Verilog~\cite{numan2020hlcd}.
+    This abstraction simplifies the software-to-hardware translation process, making such frameworks attractive for database acceleration.
+    The use of named HLS tools however, may limit manual optimisation and design flexibility.
+    Both of those can be crucial for fine-tuning performance in database workloads.
+    
+    \subsection{Operator Accelerators}
+    
+    \begin{table*}[t]
+        \centering
+        \begin{tabular}{cccc}
+            \hline
+            \textsf{\textbf{Accelerator Type}}            & \textsf{\textbf{Algorithm}}                                                           & \textsf{\textbf{Access pattern}} & \textsf{\textbf{Placement}} \\ \hline\hline
+            \multirow{4}{*}{Sort}       & Quicksort, Heapsort, Radix Sort                                              & \multirow{4}{*}{Streaming controlled} & FPGA               \\
+                                        & Odd-even Mergesort, Bitonic Sort                                             &  & FPGA               \\
+                                        & Mergesort (intermediate)                                                     &  & FPGA               \\
+                                        & Heterogeneous Mergesort                                                      &  & main memory           \\\hline
+            Selection                   & Selection (intermediate)                          & Streaming read/write & FPGA               \\\hline
+            \multirow{2}{*}{Join}       & Sort-Merge Join                                                              & Streaming read/write & main memory           \\
+                                        & Hash Join                                                                    & Random Access & main memory           \\\hline
+            String Matching             & RegEx                                                                        &  Streaming read/write & main memory           \\\hline
+            \multirow{2}{*}{Filtering}  & \textit{Logical Expressions}                                & Streaming read/write & FPGA               \\
+                                        & Skyline                                                                      & Streaming iterative & main memory           \\\hline
+            \multirow{4}{*}{Arithmetic} & Mullad (\texttt{a[i]= b[i]$\cdot$C+D}) &  Streaming read/write & main memory           \\
+                                        & Percentage (\texttt{$\sum$b$_\mathtt{i..j}$/$\sum$b$_\mathtt{1..N}, 1 \leq \mathtt{i} \leq \mathtt{j} \leq \mathtt{N}$})         & Streaming read, single value write & main memory           \\
+                                        & Testcount (\texttt{if cond(a[i]) then $\ell$++})                 & Streaming read, single value write & main memory           \\
+                                        & Stochastic Gradient Descent                                                  & Streaming iterative & main memory           \\ \hline
+        \end{tabular}
+        \caption{Comparison of different accelerators for database operations}
+        \label{tab:op-acc}
+    \end{table*}
+
+    The survey reviews a series of accelerators that are specific to databases or applicable to databases and mostly inspired from SQL queries.
+    Once again, there is a subdivision into more categories.
+    And those categories are \textit{sort}, \textit{select}, \textit{join}, \textit{string matching}, \textit{filtering} and \textit{arithmetic}\footnote{It may be obvious, but it is worth emphasising that the terminology relating to accelerators and the operations themselves is intertwined.
+    This concerns specific operations and the accelerators, which are named after the operation they aim to optimise.}.
+    Table \ref{tab:op-acc} shows those categories and exemplary algorithms, alongside the corresponding accelerator designs found in the literature.
+    While the access patterns are mostly and the placements somewhat intuitive, they are explained in more detail in the survey~\cite{8533481}.
+    
+    The survey further discusses this collection, but this term paper will focus on the filtering by logical expressions acceleration, as this core operations is crucial in virtually all database workloads.
+    To make the abstract tangible, the following section discusses the hybrid CPU--FPGA column scan accelerator and the process of constructing it, proposed by \textsc{N.~J.~Lisa}~et~al.~\cite{Lisa2018ColumnSA}.
+    
+    \section{Hybrid CPU--FPGA based Column Scan Accelerator}\label{sec:column-scan}
+
+    As stated before, the work by \textsc{N.~J.~Lisa}~et~al. aims to optimise in-memory column scans for analytical workloads in database systems.
+    To achieve good results, the paper examines a series of different architectures and configurations of those.
+
+    \subsection{Preliminaries}
+
+    Specifically, the basis for examination and quantification of results are column scans, in which predicate evaluations are performed.
+    Columnar layouts, in contrast to row-oriented ones, store data homogeneously by attribute and thereby enable cache-friendly, sequential access patterns --- making them well-suited for large analytical workloads.
+    In this work, the evaluated relations for the checks are the \textit{equals} and \textit{less than} relation, respectively.
+    The predicate evaluations that are investigated by the paper additionally include range checks and inequality in general, nevertheless.
+
+    To yield results competitive with current common CPUs, \textsc{N.~J.~Lisa}~et~al.~\cite{Lisa2018ColumnSA} use the Xilinx\textregistered{ }Zynq UltraScale+\texttrademark{ }SoC.
+    The Xilinx\textregistered{ }Zynq UltraScale+\texttrademark{ } is a hybrid architecture that combines a general-purpose \textit{processing system} (PS) and a \textit{programmable logic} (PL) fabric on the same die.
+    Custom FPGA modules are implemented within the PL, which runs at up to \SI{400}{\mega\hertz}.
+    The PS includes a $64$-bit quad-core ARM\textregistered{ }Cortex\texttrademark-A53 clocked at up to \SI{1.2}{\giga\hertz}.
+    The system features separate DDR4 memory banks for the PL and PS (\SI{512}{\mega\byte} and \SI{4}{\giga\byte}, respectively).
+    The two units are connected via high-throughput AXI interfaces that support $32$-, $64$-, or $128$-bit data widths.
+    This tightly coupled architecture enables efficient data sharing and concurrent processing between FPGA and CPU components.
+
+    For predicate evaluation, \textsc{N.~J.~Lisa}~et~al. choose BitWeaving, specifically the cache-friendlier BitWeaving/H --- the horizontal layout of BitWeaving.
+    
+    BitWeaving is a data compression and query technique that combines multiple values into a binary format to enable parallel bitmask operations on multiple data values. The BitWeaving/H layout organises the data so that the values are compressed row by row, which supports more efficient relational operator queries.
+
+    BitWeaving/V, in contrast to BitWeaving/H, stores values column-wise, which can be advantageous for certain vectorised operations but tends to incur higher cache miss rates.
+    BitWeaving/H is preferred in this context due to its improved cache locality and better suitability for tuple-wise processing~\cite{10.1145/2463676.2465322}.
+
+    In the accelerator designs, \textsc{N.~J.~Lisa}~et~al. employ custom hardware modules implemented in the PL using configurable logic block slices.
+    These modules are collectively referred to as \textit{processing element} (PE).
+    In this case, the PE within the FPGA is specially configured to perform a \textit{less than} or \textit{equal} predicate evaluation according to the BitWeaving/H technique.
+    The streaming of data words to the BitWeaving/H PE works via a direct memory access (DMA), which drives the high-throughput AXI interfaces connecting the PS and PL.
+    A DMA controller allows a direct data transfer between the main memory and the peripherals without involving the CPU.
+    
+    \subsection{Pipeline-based Basic Design}
+
+    \begin{figure}[h]
+        \centering
+        \scalebox{0.6}{
+        \begin{tikzpicture}
+            \sffamily
+            \node[
+                rotate= 90,
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 5cm,
+                minimum height= 2cm
+            ] at (0,0) {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 5cm] 
+                (gmm) at (0,0) {\rotatebox{90}{DDR4 memory}};
+                
+            \begin{scope}[on background layer]
+                \foreach \y in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] (\y,-2.5) -- (\y,2.5);
+                }
+                \foreach \x in {-2.5,-2.0,...,2.5} {
+                    \draw[gray!50, dashed] (-1,\x) -- (1,\x);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-2.5, -2.0, ..., 2.5} {
+                        \fill[gray!50] (\x,\y) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below right= -1.5 and 1 of gmm] (mmc) {Main memory controller@\SI{1067}{\mega\hertz}};
+
+            \node[draw, rounded corners, above= of mmc, minimum height= 2.5cm] (arm) {4$\times$ARM\textregistered{ }Cortex\texttrademark-A53@\SI{1.2}{\giga\hertz}};
+
+            \node[draw, below right= -2.75 and 1.5 of arm, align= center] (ic) {Interconnect \\ $\bigotimes$};
+
+            \node[draw, below= of ic, align= center] (dma) {DMA};
+
+            \node[draw, below= of dma, minimum width= 2cm, minimum height= 2cm] (pe) {PE};
+                
+            \begin{scope}[on background layer]
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] ($(pe.center) + (\x, -1)$) -- ($(pe) + (\x, 1)$);
+                }
+                \foreach \y in {-1,-0.5,...,1} {
+                    \draw[gray!50] ($(pe.center) + (-1,\y)$) -- ($(pe.center) + (1,\y)$);
+                }
+            \end{scope}
+            
+            \node[draw, dash dot, rounded corners, fit= (ic)(dma)(pe), inner sep= 5pt, label= below:{\textbf{PL}@\SI{250}{\mega\hertz}}] (plgroup) {};
+
+            \node[draw, dash dot, rounded corners, fit= (arm)(mmc), inner sep= 5pt, label= below right:{\textbf{PS}}] (psgroup) {};
+
+            \draw[thick, {Stealth}-{Stealth}]
+                (pe) edge node[right] {\footnotesize{32/64/128-bit}} (dma)
+                (dma) edge node[right] {\footnotesize{32/64/128-bit}} (ic)
+                (ic.west) -- ++(-0.3, 0) -- node[above, rotate= 90] {\footnotesize{32/64/128-bit}} ++(0, -4) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (mmc) -- ++(0, -1.5) -- ++(-5.03, 0) -- (gmm);
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- ++(0, 2) -- ++(7, 0) -- node[above, rotate= -90] {\footnotesize{control channel, 40-bit}} ++(0, -2.765) -- (dma);
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- node[right] {\footnotesize{40-bit}} (mmc);
+        \end{tikzpicture}
+        }
+        \caption{Pipeline-based basic design for BitWeaving/H scan using one data channel.}
+        \label{fig:basic-design}
+    \end{figure}
+
+    The basic, pipeline-based design that \textsc{N.~J.~Lisa}~et~al. propose, works essentially by streaming data words via a single DMA from the main memory to the PE, where the calculation is done.
+    Consider the architecture provided in Figure \ref{fig:basic-design}.
+    This architecture achieves a throughput of approximately \SI{3.9}{\giga\byte\per\s} with the 128-bit basic design, where the data read and processed at \SI{250}{\mega\hertz} is 128-bit data --- which is also the maximum data bus width.
+    In this architecture, the maximum data bus width of 128-bit is a bottleneck, that the next architecture addresses.
+    
+    \subsection{Optimisation using Multiple DMAs}
+
+    \begin{figure}[h]
+        \centering
+        \scalebox{0.6}{
+        \begin{tikzpicture}
+            \sffamily
+            \node[
+                rotate= 90,
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 5cm,
+                minimum height= 2cm
+            ] at (0,0) {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 5cm] 
+                (gmm) at (0,0) {\rotatebox{90}{DDR4 memory}};
+                
+            \begin{scope}[on background layer]
+                \foreach \y in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] (\y,-2.5) -- (\y,2.5);
+                }
+                \foreach \x in {-2.5,-2.0,...,2.5} {
+                    \draw[gray!50, dashed] (-1,\x) -- (1,\x);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-2.5, -2.0, ..., 2.5} {
+                        \fill[gray!50] (\x,\y) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below right= -1.5 and 1 of gmm] (mmc) {Main memory controller@\SI{1067}{\mega\hertz}};
+
+            \node[draw, rounded corners, above= of mmc, minimum height= 2.5cm] (arm) {4$\times$ARM\textregistered{ }Cortex\texttrademark-A53@\SI{1.2}{\giga\hertz}};
+
+            \node[draw, below right= -2.75 and 1.5 of arm, align= center] (ic1) {Interconnect \\ $\bigotimes$};
+            \node[draw, below right= -2.75 and 4 of arm, align= center] (ic2) {Interconnect \\ $\bigotimes$};
+
+            \node[draw, below= of ic1, align= center] (dma1) {DMA};
+            \node[draw, below= of ic2, align= center] (dma2) {DMA};
+
+            \node[draw, minimum width= 2cm, minimum height= 0.75cm] (cb) at ($(dma1.south)!0.5!(dma2.south) + (0,-1.25)$) {Combiner};
+            
+            \node[draw, minimum width= 2cm, minimum height= 2cm, below= of cb] (pe) {PE};
+                
+            \begin{scope}[on background layer]
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] ($(pe.center) + (\x, -1)$) -- ($(pe) + (\x, 1)$);
+                }
+                \foreach \y in {-1,-0.5,...,1} {
+                    \draw[gray!50] ($(pe.center) + (-1,\y)$) -- ($(pe.center) + (1,\y)$);
+                }
+            \end{scope}
+            
+            \node[draw, dash dot, rounded corners, fit= (ic1)(ic2)(pe), inner sep= 5pt, label= below:{\textbf{PL}@$200\!\!\sim\!\!250$\,\si{\mega\hertz}}] (plgroup) {};
+
+            \node[draw, dash dot, rounded corners, fit= (arm)(mmc), inner sep= 5pt, label= below right:{\textbf{PS}}] (psgroup) {};
+
+            \draw[thick, {Stealth}-]
+                (pe) edge node[left] {\footnotesize{256-bit}} (cb)
+                (cb) edge node[left] {\footnotesize{128-bit}} (dma1)
+                (cb) edge node[right] {\footnotesize{128-bit}} (dma2)
+                (dma1) edge node[right] {\footnotesize{128-bit}} (ic1);
+            \draw[thick, {Stealth}-{Stealth}]
+                (dma2) edge node[right] {\footnotesize{128-bit}} (ic2);
+            \draw[thick, {Stealth}-]
+                (ic1.west) -- ++(-0.52, 0) -- node[above, rotate= -90] {\footnotesize{128-bit}} ++(0, -4) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (ic2.north) -- ++(0, 0.35) -- ++(-4.1, 0) node[above, pos= 0.1] {\footnotesize{128-bit}} -- ++(0, -5) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (mmc) -- ++(0, -1.5) -- ++(-5.03, 0) -- (gmm);
+            \draw[thick, *-, dashed]
+                (arm) -- ++(0, 2)
+                -- node[above] {\footnotesize{control channel, 40-bit}} ++(6.15, 0)
+                -- ++(0, -2.765) coordinate (split);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma1);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma2);
+            \fill[black] (split) circle[radius=1.5pt];
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- node[right] {\footnotesize{40-bit}} (mmc);
+            \draw[thick, -{Stealth}]
+                (pe) -- ++(2, 0) -- ++(0, 3.852) -- (dma2);
+        \end{tikzpicture}
+        }
+        \caption{Combined processing design using multiple DMAs.}
+        \label{fig:combined-design}
+    \end{figure}
+
+    With the goal of now introducing multiple data channels to avoid the bottleneck of the maximum data bus width in the pipeline-based basic design, consider the architecture in Figure \ref{fig:combined-design}.
+    Imagine the previous design but with two DMAs, merging read data words to 256-bit words each cycle, allowing the PE to process more data in parallel.
+    This bypasses the named above bottleneck of the data bus width, yielding throughputs of up to \SI{7.7}{\giga\byte\per\s} with two channels.
+    This represents an improvement in throughput of almost a factor of two.
+    The now hidden trade-off, however, gets visible as the channel size is increased to two or three, with which only a throughput of \SI{7.5}{\giga\byte\per\s} and \SI{6.5}{\giga\byte\per\s}, respectively, is achieved.
+    The fault lies in the round-robin operation of the main memory controller, which causes non-simultaneous delivery of data across the DMAs.
+    Since the combiner must wait for all participating DMAs to provide their portion of the combined data word, this delay propagates and causes the PE to stall until a full word is available.
+
+    \begin{figure}[h]
+        \centering
+        \scalebox{0.6}{
+        \begin{tikzpicture}
+            \sffamily
+            \node[
+                rotate= 90,
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 5cm,
+                minimum height= 2cm
+            ] at (0,0) {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 5cm] 
+                (gmm) at (0,0) {\rotatebox{90}{DDR4 memory}};
+                
+            \begin{scope}[on background layer]
+                \foreach \y in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] (\y,-2.5) -- (\y,2.5);
+                }
+                \foreach \x in {-2.5,-2.0,...,2.5} {
+                    \draw[gray!50, dashed] (-1,\x) -- (1,\x);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-2.5, -2.0, ..., 2.5} {
+                        \fill[gray!50] (\x,\y) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below right= -1.5 and 1 of gmm] (mmc) {Main memory controller@\SI{1067}{\mega\hertz}};
+
+            \node[draw, rounded corners, above= of mmc, minimum height= 2.5cm] (arm) {4$\times$ARM\textregistered{ }Cortex\texttrademark-A53@\SI{1.2}{\giga\hertz}};
+
+            \node[draw, below right= -2.5 and 1.5 of arm, align= center] (ic1) {Interconnect \\ $\bigotimes$};
+            \node[draw, below right= -2.5 and 4 of arm, align= center] (ic2) {Interconnect \\ $\bigotimes$};
+
+            \node[draw, below= of ic1, align= center] (dma1) {DMA};
+            \node[draw, below= of ic2, align= center] (dma2) {DMA};
+            
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of dma1] (pe1) {PE};
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of dma2] (pe2) {PE};
+                
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (\x, -0.75)$) -- ($(pe1) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (-0.75,\y)$) -- ($(pe1.center) + (0.75,\y)$);
+                }
+            \end{scope}
+
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.5} {
+                    \draw[gray!50] ($(pe2.center) + (\x, -0.75)$) -- ($(pe2) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe2.center) + (-0.75,\y)$) -- ($(pe2.center) + (0.75,\y)$);
+                }
+            \end{scope}
+            
+            \node[draw, dash dot, rounded corners, fit= (ic1)(ic2)(pe2), inner sep= 5pt, label= below:{\textbf{PL}@\SI{250}{\mega\hertz}}] (plgroup) {};
+
+            \node[draw, dash dot, rounded corners, fit= (arm)(mmc), inner sep= 5pt, label= below right:{\textbf{PS}}] (psgroup) {};
+
+            \draw[thick, {Stealth}-{Stealth}]
+                (dma2) edge node[right] {\footnotesize{128-bit}} (ic2);
+            \draw[thick, {Stealth}-]
+                (pe1) edge node[left] {\footnotesize{128-bit}} (dma1)
+                (pe2) edge node[right] {\footnotesize{128-bit}} (dma2)
+                (dma1) edge node[right] {\footnotesize{128-bit}} (ic1);
+            \draw[thick, {Stealth}-]
+                (ic1.west) -- ++(-0.52, 0) -- node[above, rotate= -90] {\footnotesize{128-bit}} ++(0, -3.7) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (ic2.north) -- ++(0, 0.4) -- ++(-4.1, 0) node[above, pos= 0.1] {\footnotesize{128-bit}} -- ++(0, -4.7) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (mmc) -- ++(0, -1.5) -- ++(-5.03, 0) -- (gmm);
+            \draw[thick, *-, dashed]
+                (arm) -- ++(0, 2)
+                -- node[above] {\footnotesize{control channel, 40-bit}} ++(6.15, 0)
+                -- ++(0, -3) coordinate (split);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma1);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma2);
+            \fill[black] (split) circle[radius=1.5pt];
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- node[right] {\footnotesize{40-bit}} (mmc);
+            \draw[thick, -{Stealth}]
+                (pe2) -- ++(1, 0) -- ++(0, 2) -- (dma2);
+        \end{tikzpicture}
+        }
+        \caption{Independent processing design using multiple DMAs.}
+        \label{fig:independent-design}
+    \end{figure}
+
+    Introducing a second PE to the system, the authors adopt an independent processing approach to mitigate the synchronisation bottleneck.
+    In this way, each PE--DMA pair can run independently, allowing the system to tolerate the round-robin nature of the main memory controller and avoid PE stalling.
+    The architecture depicted in Figure \ref{fig:independent-design} yields a throughput of \SI{7.8}{\giga\byte\per\s} for two DMAs, representing a performance increase by a factor of $2$ compared to the pipeline-based basic design.
+    Utilising one data channel more by adding another DMA bumps the throughput up to \SI{8.7}{\giga\byte\per\s}.
+    Even so, adding another data channel causes a.\,o. stress on the main memory controller, which is effectively running at \SI{949}{\mega\hertz} instead of \SI{1067}{\mega\hertz}, due to needing refresh cycles.
+    The achieved throughput using four channels decreases to a throughput of \SI{8.1}{\giga\byte\per\s}.
+
+    Consider the following interim evaluation of the previous two architectures:
+    
+    The combined processing design prioritises wide word sizes for fewer but more fruitful PE operations.
+    However, the combined processing design suffers from coordination overhead and the PE stalling as a result.
+    
+    The independent processing approach prioritises parallelism through replication, thus avoiding the combiner.
+    This way, the independent processing design gets better performance scaling --- until the main memory bandwidth becomes a limiting factor.
+    
+    \begin{figure}[h]
+        \centering
+        \scalebox{0.6}{
+        \begin{tikzpicture}
+            \sffamily
+            \node[
+                rotate= 90,
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 5cm,
+                minimum height= 2cm
+            ] at (0,0) {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 5cm] 
+                (gmm) at (0,0) {\rotatebox{90}{DDR4 memory}};
+                
+            \begin{scope}[on background layer]
+                \foreach \y in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] (\y,-2.5) -- (\y,2.5);
+                }
+                \foreach \x in {-2.5,-2.0,...,2.5} {
+                    \draw[gray!50, dashed] (-1,\x) -- (1,\x);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-2.5, -2.0, ..., 2.5} {
+                        \fill[gray!50] (\x,\y) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below right= -1.5 and 1 of gmm] (mmc) {Main memory controller@\SI{1067}{\mega\hertz}};
+
+            \node[draw, rounded corners, above= of mmc, minimum height= 2.5cm] (arm) {4$\times$ARM\textregistered{ }Cortex\texttrademark-A53@\SI{1.2}{\giga\hertz}};
+
+            \node[draw, below right= -2.75 and 1.5 of arm, align= center] (ic1) {Interconnect \\ $\bigotimes$};
+            \node[draw, below right= -2.75 and 4 of arm, align= center] (ic2) {Interconnect \\ $\bigotimes$};
+
+            \node[draw, below= of ic1, align= center] (dma1) {DMA};
+            \node[draw, below= of ic2, align= center] (dma2) {DMA};
+
+            \node[draw, below= of dma1, align= center, minimum height= 1cm] (cb1) {Combiner};
+            \node[draw, below= of dma2, align= center, minimum height= 1cm] (cb2) {Combiner};
+            
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of cb1] (pe1) {PE};
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of cb2] (pe2) {PE};
+                
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (\x, -0.75)$) -- ($(pe1) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (-0.75,\y)$) -- ($(pe1.center) + (0.75,\y)$);
+                }
+            \end{scope}
+
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.5} {
+                    \draw[gray!50] ($(pe2.center) + (\x, -0.75)$) -- ($(pe2) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe2.center) + (-0.75,\y)$) -- ($(pe2.center) + (0.75,\y)$);
+                }
+            \end{scope}
+            
+            \node[draw, dash dot, rounded corners, fit= (ic1)(ic2)(pe2), inner sep= 5pt, label= below:{\textbf{PL}@\SI{250}{\mega\hertz}}] (plgroup) {};
+
+            \node[draw, dash dot, rounded corners, fit= (arm)(mmc), inner sep= 5pt, label= below right:{\textbf{PS}}] (psgroup) {};
+
+            \draw[thick, {Stealth}-{Stealth}]
+                (dma2) edge node[left] {\footnotesize{128-bit}} (ic2);
+            \draw[thick, {Stealth}-]
+                (pe1) edge node[right] {\footnotesize{256-bit}} (cb1)
+                (pe2) edge node[left] {\footnotesize{256-bit}} (cb2)
+                (cb1) edge node[right] {\footnotesize{128-bit}} (dma1)
+                (cb2) edge node[left] {\footnotesize{128-bit}} (dma2)
+                (dma1) edge node[right] {\footnotesize{128-bit}} (ic1);
+            \draw[thick, {Stealth}-]
+                (ic1.west) -- ++(-0.52, 0) -- node[above, rotate= -90] {\footnotesize{128-bit}} ++(0, -4) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (ic2.north) -- ++(0, 0.35) -- ++(-4.1, 0) node[above, pos= 0.1] {\footnotesize{128-bit}} -- ++(0, -5) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (mmc) -- ++(0, -1.5) -- ++(-5.03, 0) -- (gmm);
+            \draw[thick, *-, dashed]
+                (arm) -- ++(0, 2)
+                -- node[above] {\footnotesize{control channel, 40-bit}} ++(6.15, 0)
+                -- ++(0, -2.765) coordinate (split);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma1);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma2);
+            \fill[black] (split) circle[radius=1.5pt];
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- node[right] {\footnotesize{40-bit}} (mmc);
+            \draw[thick, -{Stealth}]
+                (pe2) -- ++(0.9, 0) -- ++(0, 4) -- (dma2);
+            \draw[thick, -{Stealth}]
+                (pe1) -- ++(-0.9, 0) -- ++(0, 4) -- (dma1);
+        \end{tikzpicture}
+        }
+        \caption{Hybrid processing design using multiple DMAs.}
+        \label{fig:hybrid-design}
+    \end{figure}
+
+    Nonetheless, what is stuck from the previous results is that the independent PE--DMA pairing in the independent design, and the 256-bit operations in the combined design have proven effective.
+    So consider a combination of the combined and independent design and call it hybrid design.
+    The architecture is shown in Figure \ref{fig:hybrid-design} and combines both previous approaches in the following way:
+    it integrates multiple DMAs, each letting the data words run through a dedicated 256-bit combiner for two cycles.
+    This allows the system to parallelise data processing across multiple independently operating PE--DMA pairs, yet to benefiting from wider processing words.
+    This hybrid architecture yields a single-channel throughput of \SI{4.6}{\giga\byte\per\s}.
+    Adding another DMA, as shown in Figure \ref{fig:hybrid-design} yields a throughput of \SI{7.7}{\giga\byte\per\s}.
+    These results were already outperformed by both the combined and independent design.
+    But adding a third DMA bumps up the throughput to \SI{9.2}{\giga\byte\per\s}, where the design plateaus.
+    A fourth DMA lets the throughput sink to \SI{8.4}{\giga\byte\per\s} --- with the reason again being the over-saturation of the shared bus, leading to congestion, and, the I/O frequency limit of the main memory controller.
+    
+    \subsection{Optimisation using Multiple Memories}
+
+    An unused component of the CPU--FPGA system is now the second DDR4 memory block.
+    Using an additional DMA and an additional DDR4 controller connecting the PL memory, leads to the Hybrid\textsuperscript{2} architecture, shown in Figure \ref{fig:hybrid2-design}.
+    As it is visible, this design requires using FIFOs.
+    FIFOs are a buffering and queueing structure based on the \textit{First In, First Out} principle that allow the system to compensate the frequency differences of the memory and PL\footnote{It is worth noting that the buffers can also be full. In this case, the DDR4 controller must wait or switch to another DMA, resulting in throughput losses. Alternatively, the FIFO buffer size should be selected to be deep enough to meet the requirements.}.
+
+    \begin{figure}[h]
+        \centering
+        \scalebox{0.6}{
+        \begin{tikzpicture}
+            \sffamily
+            \node[
+                rotate= 90,
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 5cm,
+                minimum height= 2cm
+            ] at (0,0) {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 5cm] 
+                (gmm) at (0,0) {\rotatebox{90}{DDR4 memory}};
+                
+            \begin{scope}[on background layer]
+                \foreach \y in {-1, -0.5, ..., 1} {
+                    \draw[gray!50] (\y,-2.5) -- (\y,2.5);
+                }
+                \foreach \x in {-2.5,-2.0,...,2.5} {
+                    \draw[gray!50, dashed] (-1,\x) -- (1,\x);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-2.5, -2.0, ..., 2.5} {
+                        \fill[gray!50] (\x,\y) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            
+            \node[
+                draw= white,
+                line width= 5pt,
+                rounded corners,
+                minimum width= 2cm,
+                minimum height= 3.4cm,
+                below= 0.5 of gmm.south] {};
+            \node[draw, rounded corners, minimum width= 2cm, minimum height= 3.4cm, below= 0.5 of gmm.south] 
+                (lmm) {\rotatebox{90}{DDR4 memory}};
+            \begin{scope}[on background layer]
+                \foreach \y in {-1.7, -1.2, ..., 1.7} {
+                    \draw[gray!50] ($(lmm.center) + (-1,\y)$) -- ($(lmm.center) + (1,\y)$);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \draw[gray!50, dashed] ($(lmm.center) + (\x,-1.7)$) -- ($(lmm.center) + (\x,1.7)$);
+                }
+                \foreach \x in {-1, -0.5, ..., 1} {
+                    \foreach \y in {-1.7, -1.2, ..., 1.7} {
+                        \fill[gray!50] ($(lmm.center) + (\x,\y)$) circle[radius= 1pt];
+                    }
+                }
+            \end{scope}
+
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below right= -1.5 and 1 of gmm] (mmc) {Main memory controller@\SI{1067}{\mega\hertz}};
+            
+            \node[draw, rounded corners, minimum width= 6cm, minimum height= 1.5cm, below= 1 of mmc] (lmc) {Local memory controller@\SI{1200}{\mega\hertz}};
+
+            \node[draw, rounded corners, above= of mmc, minimum height= 2.5cm] (arm) {4$\times$ARM\textregistered{ }Cortex\texttrademark-A53@\SI{1.2}{\giga\hertz}};
+
+            \node[draw, below right= -2.75 and 1.5 of arm, align= center] (ic1) {Interconnect \\ $\bigotimes$};
+            \node[draw, below right= -2.75 and 4 of arm, align= center] (ic2) {Interconnect \\ $\bigotimes$};
+
+            \node[draw, below= of ic1, align= center] (dma1) {DMA};
+            \node[draw, below= of ic2, align= center] (dma2) {DMA};
+
+            \node[draw, below= of dma1, align= center, minimum height= 1cm] (cb1) {Combiner};
+            \node[draw, below= of dma2, align= center, minimum height= 1cm] (cb2) {Combiner};
+
+            \node[draw, below= of cb1, align= center, minimum height= 1cm, minimum width= 1.5cm] (fifo1) {FIFO};
+            \node[draw, below= of cb2, align= center, minimum height= 1cm, minimum width= 1.5cm] (fifo2) {FIFO};
+            
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of fifo1] (pe1) {PE};
+            \node[draw, minimum width= 1.5cm, minimum height= 1.5cm, below= of fifo2] (pe2) {PE};
+                
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (\x, -0.75)$) -- ($(pe1) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe1.center) + (-0.75,\y)$) -- ($(pe1.center) + (0.75,\y)$);
+                }
+            \end{scope}
+
+            \begin{scope}[on background layer]
+                \foreach \x in {-0.75, -0.25, ..., 0.5} {
+                    \draw[gray!50] ($(pe2.center) + (\x, -0.75)$) -- ($(pe2) + (\x, 0.75)$);
+                }
+                \foreach \y in {-0.75, -0.25, ..., 0.75} {
+                    \draw[gray!50] ($(pe2.center) + (-0.75,\y)$) -- ($(pe2.center) + (0.75,\y)$);
+                }
+            \end{scope}
+            
+            \node[draw, dash dot, rounded corners, fit= (ic1)(ic2)(pe2), inner sep= 5pt, label= below:{\textbf{PL}@\SI{250}{\mega\hertz}}] (plgroup) {};
+
+            \node[draw, dash dot, rounded corners, fit= (arm)(mmc), inner sep= 5pt, label= below right:{\textbf{PS}}] (psgroup) {};
+
+            \draw[thick, {Stealth}-{Stealth}]
+                (dma2) edge node[left] {\footnotesize{128-bit}} (ic2);
+            \draw[thick, {Stealth}-]
+                (fifo1) edge node[right] {\footnotesize{256-bit}} (cb1)
+                (fifo2) edge node[left] {\footnotesize{256-bit}} (cb2)
+                (pe1) edge node[right] {\footnotesize{256-bit}} (fifo1)
+                (pe2) edge node[left] {\footnotesize{256-bit}} (fifo2)
+                (cb1) edge node[right] {\footnotesize{128-bit}} (dma1)
+                (cb2) edge node[left] {\footnotesize{128-bit}} (dma2)
+                (dma1) edge node[right] {\footnotesize{128-bit}} (ic1);
+            \draw[thick, {Stealth}-]
+                (ic1.west) -- ++(-0.52, 0) -- node[above, rotate= -90] {\footnotesize{128-bit}} ++(0, -4) -- (mmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (ic2.north) -- ++(0, 0.35) -- ++(-4.1, 0) node[above, pos= 0.1] {\footnotesize{128-bit}} -- ++(0, -7.4) -- (lmc);
+            \draw[thick, {Stealth}-{Stealth}]
+                (mmc.west) -- ++(-1, 0);
+            \draw[thick, {Stealth}-{Stealth}]
+                (lmc.west) -- ++(-1, 0);
+            \draw[thick, *-, dashed]
+                (arm) -- ++(0, 2)
+                -- node[above] {\footnotesize{control channel, 40-bit}} ++(6.15, 0)
+                -- ++(0, -2.765) coordinate (split);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma1);
+            \draw[thick, -{Stealth}, dashed]
+                (split) -- (dma2);
+            \fill[black] (split) circle[radius=1.5pt];
+            \draw[thick, *-{Stealth}, dashed]
+                (arm) -- node[right] {\footnotesize{40-bit}} (mmc);
+            \draw[thick, -{Stealth}]
+                (pe2) -- ++(0.9, 0) -- ++(0, 6) -- (dma2);
+            \draw[thick, -{Stealth}]
+                (pe1) -- ++(-0.9, 0) -- ++(0, 6) -- (dma1);
+        \end{tikzpicture}
+        }
+        \caption{Hybrid\textsuperscript{2} processing design using multiple DDR4 memories.}
+        \label{fig:hybrid2-design}
+    \end{figure}
+
+    Starting with two DMAs, the architecture yields a throughput of \SI{7.73}{\giga\byte\per\s}.
+    Using three DMAs yields a throughput of \SI{11.1}{\giga\byte\per\s}.
+    Adding a fourth DMA gives a maximum throughput of \SI{12}{\giga\byte\per\s}.
+    Lastly, utilising the fourth PS channel with a fifth DMA leads to an already expected decrease in throughput --- down to \SI{9.27}{\giga\byte\per\s}.
+    
+    However, implementing this architecture is not as trivial as the other architectures.
+    This is due to using another memory which raises the question of how the data is to be distributed.
+    \textsc{N.~J.~Lisa}~et~al. have found an even distribution to yield the highest throughputs, which are used in all of their evaluations.
+    Furthermore, the use-cases of this architecture may be restricted since the CPU does not directly address the newly introduced local PL memory.
+    
+    \subsection{Comparison to ARM\textregistered{ }CPU cores}
+
+    The last few paragraphs discussed the process of constructing an accelerator.
+    In spite of that, the question arises as to how this accelerator can be classified in terms of performance.
+    To answer this question, it makes sense to look at what is achieved by a CPU-only system.
+
+    So, letting the ARM\textregistered{ }cores work through the same workloads used for the previous architectures with the same task, yields the following result.
+    A single-threaded ARM\textregistered{ }core with a frequency of \SI{1.2}{\giga\hertz} ensures a throughput of around \SI{1.9}{\giga\byte\per\s}.
+    Utilising all four ARM\textregistered{ }cores at \SI{1.2}{\giga\hertz} gives a maximum throughput of \SI{4.8}{\giga\byte\per\s}.
+    Consider the plot of the throughput sizes in Figure \ref{fig:acc-plot} gathered from the last few subsections, for a good scaling visualisation of the proposed architectures.
+
+    \begin{figure}[h]
+        \centering
+        \sffamily
+        \begin{tikzpicture}
+            \begin{axis}[
+                bar width= 6pt,
+                height= 6cm,
+                width= 9cm,
+                ylabel= {\footnotesize{Throughput (\si{\giga\byte\per\s})}},
+                xlabel= {\footnotesize{Design}},
+                symbolic x coords={
+                    1 ARM core, 4 ARM cores,
+                    Basic-32, B-64, B-128,
+                    Combined-256, C-384, C-512,
+                    Independent-256, I-384, I-512,
+                    Hybrid-256, H-512, H-768, H-1024,
+                    Hybrid$^2$-512, H$^2$-768, H$^2$-1024, H$^2$-1280
+                },
+                xtick= {
+                    1 ARM core, 4 ARM cores,
+                    Basic-32, B-64, B-128,
+                    Combined-256, C-384, C-512,
+                    Independent-256, I-384, I-512,
+                    Hybrid-256, H-512, H-768, H-1024,
+                    Hybrid$^2$-512, H$^2$-768, H$^2$-1024, H$^2$-1280
+                },
+                xticklabel style= {
+                    rotate= 90, 
+                    anchor= east, 
+                    font= \small
+                },
+                legend style={
+                    none
+                },
+                ytick= {0,1,2,3,4,5,6,7,8,9,10,11,12},
+            ]
+            
+            \addplot[ybar, fill= gray!60, draw= white] coordinates {
+                (1 ARM core, 1.9) (4 ARM cores, 4.8)
+            };
+            
+            \addplot[ybar, fill= uhhblue!60, draw= none] coordinates {
+                (Basic-32, 1.1) (B-64, 1.9) (B-128, 3.9)
+            };
+            
+            \addplot[ybar, fill= uhhblue!80, draw= none] coordinates {
+                (Combined-256, 7.7) (C-384, 7.5) (C-512, 6.5)
+            };
+            
+            \addplot[ybar, fill= uhhblue, draw= none] coordinates {
+                (Independent-256, 7.8) (I-384, 8.7) (I-512, 8.1)
+            };
+            
+            \addplot[ybar, fill= uhhred!60, draw= none] coordinates {
+                (Hybrid-256, 4.6) (H-512, 7.7) (H-768, 9.2) (H-1024, 8.4)
+            };
+            
+            \addplot[ybar, fill= uhhred!80, draw= none] coordinates {
+                (Hybrid$^2$-512, 7.73) (H$^2$-768, 11.1) (H$^2$-1024, 12) (H$^2$-1280, 9.27)
+            };
+            \end{axis}
+        \end{tikzpicture}
+        \caption{Throughput results for 3-bit columns codes and equality predicate check.}
+        \label{fig:acc-plot}
+    \end{figure}
+
+    The evaluation that has been carried out provides three high-level key-takeaways.
+
+    Firstly, the proposed CPU--FPGA system designs significantly outperform a solely CPU-based system utilising all four ARM\textregistered{ }cores, while operating more energy efficient and at way lower clocking rates --- especially the Hybrid and Hybrid\textsuperscript{2} designs, which can be considered camera-ready in terms of performance and efficiency compared to the ARM\textregistered{ }cores.
+
+    Secondly, while the FPGA operates, the ARM\textregistered{ }cores are free to execute other tasks.
+
+    Thirdly, the evaluation reveals trade-offs between throughput and resource utilisation across the different FPGA design variants.
+    This highlights the importance of system- and application-specific design tuning.
+
+    \section{Alternative and Future System Architectures}
+
+    Zooming out again, there is still the necessity to classify what has been learned in terms of its significance.
+    For that, it makes sense to take a look at alternative approaches to FPGA-integration for database acceleration, prior to concluding this term paper.
+
+    \subsection{Other Co-Processors}
+
+    A GPUs architecture is laid out to provide general parallel processing power --- with a typical GPU providing several orders of magnitude more threads than CPUs.
+    Those threads operate according to the single instruction, multiple data (SIMD) principle~\cite{10.1145/1620585.1620588}.
+    This approach is especially useful for database operations where the same operation (i.\,e. a filter or calculation) is applied to many data elements.
+    On the downside, according to \textsc{P.~Papaphilippou} and \textsc{W.~Luk}, GPUs suffer from the same main bottleneck as FPGAs: the limited memory bandwidth.
+    There is, however, an interconnection protocol for NVidia GPUs called NVLink, which can yield main memory access speeds of up to \SI{25}{\giga\byte\per\s} --- closing the gap to the access speeds of a CPU.
+    Furthermore, when considering performance gains in relation to price, GPUs are several orders of magnitude cheaper than FPGA systems.
+
+    Another competitor to FPGA systems are many-core processors, such as Intel’s Xeon Phi.
+    They are constrained by similar bottlenecks as latter systems.
+    But recent work has shown that architectural features such as local multi-channel DRAM (MCDRAM) can be used as an effective cache for main memory to optimise specific operations like hash joins.
+    
+    \subsection{Faster Interconnection Protocols}
+
+    As mentioned in the previous subsection, interconnection protocols like NVLink can have a significant impact on hardware optimisation.
+    These protocols enable faster and more efficient data transfers between accelerators (e.\,g. GPUs, FPGAs, or many-core processors) and memory --- thereby mitigating memory bottlenecks.
+    Other interconnection protocols, such as CAPI (coherent accelerator processor interface), have been designed to further optimise the memory bandwidth for accelerators like FPGAs and CPUs.
+    
+    CAPI works by eliminating software abstractions, allowing direct memory access with higher bandwidth utilisation, compared to traditional PCIe links.
+    In the future, OpenCAPI on IBM POWER9 architectures will achieve memory throughputs of up to \SI{150}{\giga\byte\per\s}.
+    This can particularly improve complex queries like multi-way joins.
+
+    The integration of accelerators like FPGAs in SoC platforms further advances hardware optimisation.
+    These platforms, such as MPSoC, combine FPGA, ARM\textregistered{}, and GPU cores enabling more efficient heterogeneous workloads.
+    
+    \subsection{Near-data/in-memory Processing}
+
+    Near-data processing addresses power and performance issues by moving computation closer to the memory.
+    This measure eliminates the need for chip-to-chip transfers and ensures more efficient in-memory computation.
+
+    ConTutto is a platform that is designed to bring FPGAs closer to memory by integrating them with DRAM in DIMM cartridges.
+    At the time of publication of the survey by \textsc{P.~Papaphilippou} and \textsc{W.~Luk}, prototypes were already functional and integrated into IBM POWER8 servers, providing memory access bandwidths of up to \SI{11}{\giga\byte\per\s} per DIMM port or \SI{35}{\giga\byte\per\s} for a single memory channel.
+    
+    \section{Conclusion}
+
+    Since this term paper has dealt with a wide range of information from different abstraction layers, it makes sense to gather a few discrete key-takeaways for the conclusion.
+
+    Firstly, hybrid CPU-FPGA architectures significantly outperform traditional CPU-only systems in processing throughput for specific database operations --- such as column scans and filtering.
+    This aspect is to be emphasised strongly, when considering the simultaneously lower power consumption.
+
+    Secondly, there are various FPGA integration strategies (i.\,e. pipeline, multiple DMAs, hybrid designs, multi-memory setups), as established in the \ref{sec:column-scan}-th section.
+    These integration strategies alone demonstrate how the flexibility in architecture allows tailoring for optimal performance, scalability, and resource utilisation.
+
+    On the flip side of the last two takeaways, each seen FPGA-based architecture involved trade-offs, such as complexity of design, synchronisation overhead, resource consumption, and possible saturation of memory bandwidth.
+    These factors necessitate application-specific tuning and careful system design.
+
+    In hybrid systems, ARM\textregistered{ }cores can operate concurrently, enabling system-wide efficiency.
+    While accelerators handle intensive and/or specialised tasks, the CPU can manage other workflows.
+
+    While GPUs and many-core processors (e.\,g. Intel's Xeon Phi) also provide parallel processing capabilities, FPGAs can offer superior energy efficiency and customisation for targeted operations.
+
+    Furthermore, advances in interconnection protocols and heterogeneous platforms are crucial for mitigating memory bandwidth limitations, enhancing data transfer speeds and optimising system performance.
+
+    Lastly, continued research and development in interconnection protocols, heterogeneous architectures, and in-memory processing are vital for overcoming current bottlenecks and further advancing FPGA-based database acceleration.
+
+    FPGA-based acceleration offers a promising way to boost database performance, especially as hardware and system designs continue to improve.
+    
+    \printbibliography
+\end{document}

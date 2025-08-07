@@ -1,0 +1,119 @@
+\RequirePackage[fleqn]{amsmath}
+\RequirePackage{amsthm}
+\RequirePackage{thmtools}
+\RequirePackage{amssymb}
+\RequirePackage{wasysym}
+\RequirePackage{mathrsfs}
+\RequirePackage{gauss}
+\RequirePackage{marvosym}
+\RequirePackage{blkarray}
+\RequirePackage{bigstrut}
+\RequirePackage{marginnote}
+\RequirePackage{polynom}
+\RequirePackage{cancel}
+\usepackage{mathtools}
+
+% OPERATOR- AND SET-DEFINITIONS
+\newcommand{\RR}{\mathbb{R}}
+\newcommand{\ZZ}{\mathbb{Z}}
+\newcommand{\NN}{\mathbb{N}}
+\newcommand{\QQ}{\mathbb{Q}}
+\newcommand{\CC}{\mathbb{C}}
+\newcommand{\KK}{\mathbb{K}}
+\newcommand{\FF}{\mathbb{F}}
+\newcommand{\EE}{\mathbb{E}}
+\newcommand{\path}[2]{#1 \rightsquigarrow #2}
+\newcommand{\bigO}[1]{\mathcal{O}\!\left(#1\right)}
+\newcommand{\bigTheta}[1]{\Theta\!\left(#1\right)}
+\newcommand{\bigOmega}[1]{\Omega\!\left(#1\right)}
+\newcommand{\smallO}[1]{o\!\left(#1\right)}
+\newcommand{\smallOmega}[1]{\omega\!\left(#1\right)}
+\newcommand{\given}{\,\big\vert\,}
+
+\newcommand{\obar}[1]{\mkern 1.5mu\overline{\mkern-1.5mu#1\mkern-1.5mu}\mkern 1.5mu}
+\newcommand{\then}{\rightarrow}
+\renewcommand{\iff}{\leftrightarrow}
+\newcommand{\Set}[1]{\left\{#1\right\}}
+\newcommand{\func}[5]{
+    \mathrm{\mathbf{#1}}\colon\:#2 \to #3; (#4) \mapsto #5
+}
+
+\newcommand{\set}[1]{\left\{#1\right\}}
+\newcommand{\abs}[1]{\left|#1\right|}
+\newcommand{\norm}[1]{\left\|#1\right\|}
+\newcommand{\ceil}[1]{\left\lceil#1\right\rceil}
+\newcommand{\floor}[1]{\left\lfloor#1\right\rfloor}
+\newcommand{\round}[1]{\left\lfloor#1\right\rceil}
+\newcommand{\inner}[1]{\left\langle#1\right\rangle}
+
+\DeclareMathOperator{\indeg}{\mathbf{indeg}}
+\DeclareMathOperator{\outdeg}{\mathbf{outdeg}}
+\DeclareMathOperator{\head}{\mathbf{hd}}
+\DeclareMathOperator{\tail}{\mathbf{tl}}
+\DeclareMathOperator{\ld}{\mathbf{ld}}
+\DeclareMathOperator{\e}{\mathbf{e}}
+\DeclareMathOperator{\sgn}{\mathbf{sgn}}
+\DeclareMathOperator{\avg}{\mathbf{avg}}
+
+\renewcommand{\log}{\operatorname{\mathbf{log}}}
+\renewcommand{\deg}{\operatorname{\mathbf{deg}}}
+\renewcommand{\min}{\operatorname{\mathbf{min}}}
+\renewcommand{\max}{\operatorname{\mathbf{max}}}
+\renewcommand{\mod}{\operatorname{\mathbf{mod}}}
+\renewcommand{\limsup}{\operatorname{\mathbf{lim\,sup}}}
+\renewcommand{\liminf}{\operatorname{\mathbf{lim\,inf}}}
+\renewcommand{\lim}{\operatorname{\mathbf{lim}}}
+\renewcommand{\sin}{\operatorname{\mathbf{sin}}}
+\renewcommand{\cos}{\operatorname{\mathbf{cos}}}
+\renewcommand{\tan}{\operatorname{\mathbf{tan}}}
+\renewcommand{\arcsin}{\operatorname{\mathbf{arcsin}}}
+\renewcommand{\arccos}{\operatorname{\mathbf{arccos}}}
+\renewcommand{\arctan}{\operatorname{\mathbf{arctan}}}
+\renewcommand{\sinh}{\operatorname{\mathbf{sinh}}}
+\renewcommand{\cosh}{\operatorname{\mathbf{cosh}}}
+\renewcommand{\tanh}{\operatorname{\mathbf{tanh}}}
+\renewcommand{\ln}{\operatorname{\mathbf{ln}}}
+\renewcommand{\exp}{\operatorname{\mathbf{exp}}}
+\renewcommand{\det}{\operatorname{\mathbf{det}}}
+\renewcommand{\sup}{\operatorname{\mathbf{sup}}}
+\renewcommand{\inf}{\operatorname{\mathbf{inf}}}
+\renewcommand{\arg}{\operatorname{\mathbf{arg}}}
+\renewcommand{\Pr}{\operatorname{\mathbf{Pr}}}
+\renewcommand{\setminus}{\smallsetminus}
+\makeatletter
+\providecommand*{\cupdot}{%
+  \mathbin{%
+    \mathpalette\@cupdot{}%
+  }%
+}
+\newcommand*{\@cupdot}[2]{%
+  \ooalign{%
+    $\m@th#1\cup$\cr
+    \sbox0{$#1\cup$}%
+    \dimen@=\ht0 %
+    \sbox0{$\m@th#1\cdot$}%
+    \advance\dimen@ by -\ht0 %
+    \dimen@=.5\dimen@
+    \hidewidth\raise\dimen@\box0\hidewidth
+  }%
+}
+
+\providecommand*{\bigcupdot}{%
+  \mathop{%
+    \vphantom{\bigcup}%
+    \mathpalette\@bigcupdot{}%
+  }%
+}
+\newcommand*{\@bigcupdot}[2]{%
+  \ooalign{%
+    $\m@th#1\bigcup$\cr
+    \sbox0{$#1\bigcup$}%
+    \dimen@=\ht0 %
+    \advance\dimen@ by -\dp0 %
+    \sbox0{\scalebox{2}{$\m@th#1\cdot$}}%
+    \advance\dimen@ by -\ht0 %
+    \dimen@=.5\dimen@
+    \hidewidth\raise\dimen@\box0\hidewidth
+  }%
+}
+\makeatother

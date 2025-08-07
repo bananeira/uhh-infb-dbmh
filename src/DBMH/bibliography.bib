@@ -1,0 +1,96 @@
+@inproceedings{Lisa2018ColumnSA,
+  title={Column Scan Acceleration in Hybrid CPU-FPGA Systems},
+  author={Nusrat Jahan Lisa and Annett Ungeth{\"u}m and Dirk Habich and Wolfgang Lehner and Tuan Duy Anh Nguyen and Akash Kumar},
+  booktitle={ADMS@VLDB},
+  year={2018},
+  url={https://api.semanticscholar.org/CorpusID:52901599}
+}
+
+@inproceedings{8533481,
+  author={Papaphilippou, Philippos and Luk, Wayne},
+  booktitle={2018 28th International Conference on Field Programmable Logic and Applications (FPL)}, 
+  title={Accelerating Database Systems Using FPGAs: A Survey}, 
+  year={2018},
+  volume={},
+  number={},
+  pages={125-1255},
+  keywords={Field programmable gate arrays;Acceleration;Hardware;Sorting;Throughput;Database systems;FPGA;Databases;Acceleration;Operators;Computer Architecture;Analytics},
+  doi={10.1109/FPL.2018.00030}
+}
+
+@article{10.1145/2436256.2436271,
+    author = {Bacon, David F. and Rabbah, Rodric and Shukla, Sunil},
+    title = {FPGA programming for the masses},
+    year = {2013},
+    issue_date = {April 2013},
+    publisher = {Association for Computing Machinery},
+    address = {New York, NY, USA},
+    volume = {56},
+    number = {4},
+    issn = {0001-0782},
+    url = {https://doi.org/10.1145/2436256.2436271},
+    doi = {10.1145/2436256.2436271},
+    abstract = {The programmability of FPGAs must improve if they are to be part of mainstream computing.},
+    journal = {Commun. ACM},
+    month = apr,
+    pages = {56–63},
+    numpages = {8}
+}
+
+@online{sn850x_review,
+  author       = {Smith, Lyle},
+  title        = {WD BLACK SN850X SSD Review},
+  year         = {2022},
+  month        = aug,
+  day          = {8},
+  url          = {https://www.storagereview.com/review/wd-black-sn850x-ssd-review},
+}
+
+@article{numan2020hlcd,
+    author = {Numan, Mostafa and Phillips, Braden and Puddy, G. and Falkner, Katrina},
+    year = {2020},
+    month = {01},
+    pages = {174692-174722},
+    title = {Towards Automatic High-Level Code Deployment on Reconfigurable Platforms: A Survey of High-Level Synthesis Tools and Toolchains},
+    volume = {8},
+    journal = {IEEE Access},
+    doi = {10.1109/ACCESS.2020.3024098}
+}
+
+@inproceedings{10.1145/2463676.2465322,
+author = {Li, Yinan and Patel, Jignesh M.},
+title = {BitWeaving: fast scans for main memory data processing},
+year = {2013},
+isbn = {9781450320375},
+publisher = {Association for Computing Machinery},
+address = {New York, NY, USA},
+url = {https://doi.org/10.1145/2463676.2465322},
+doi = {10.1145/2463676.2465322},
+abstract = {This paper focuses on running scans in a main memory data processing system at "bare metal" speed. Essentially, this means that the system must aim to process data at or near the speed of the processor (the fastest component in most system configurations). Scans are common in main memory data processing environments, and with the state-of-the-art techniques it still takes many cycles per input tuple to apply simple predicates on a single column of a table. In this paper, we propose a technique called BitWeaving that exploits the parallelism available at the bit level in modern processors. BitWeaving operates on multiple bits of data in a single cycle, processing bits from different columns in each cycle. Thus, bits from a batch of tuples are processed in each cycle, allowing BitWeaving to drop the cycles per column to below one in some case. BitWeaving comes in two flavors: BitWeaving/V which looks like a columnar organization but at the bit level, and BitWeaving/H which packs bits horizontally. In this paper we also develop the arithmetic framework that is needed to evaluate predicates using these BitWeaving organizations. Our experimental results show that both these methods produce significant performance benefits over the existing state-of-the-art methods, and in some cases produce over an order of magnitude in performance improvement.},
+booktitle = {Proceedings of the 2013 ACM SIGMOD International Conference on Management of Data},
+pages = {289–300},
+numpages = {12},
+keywords = {storage organization, intra-cycle parallelism, indexing, bit-parallel, analytics},
+location = {New York, New York, USA},
+series = {SIGMOD '13}
+}
+
+@article{10.1145/1620585.1620588,
+author = {He, Bingsheng and Lu, Mian and Yang, Ke and Fang, Rui and Govindaraju, Naga K. and Luo, Qiong and Sander, Pedro V.},
+title = {Relational query coprocessing on graphics processors},
+year = {2009},
+issue_date = {December 2009},
+publisher = {Association for Computing Machinery},
+address = {New York, NY, USA},
+volume = {34},
+number = {4},
+issn = {0362-5915},
+url = {https://doi.org/10.1145/1620585.1620588},
+doi = {10.1145/1620585.1620588},
+abstract = {Graphics processors (GPUs) have recently emerged as powerful coprocessors for general purpose computation. Compared with commodity CPUs, GPUs have an order of magnitude higher computation power as well as memory bandwidth. Moreover, new-generation GPUs allow writes to random memory locations, provide efficient interprocessor communication through on-chip local memory, and support a general purpose parallel programming model. Nevertheless, many of the GPU features are specialized for graphics processing, including the massively multithreaded architecture, the Single-Instruction-Multiple-Data processing style, and the execution model of a single application at a time. Additionally, GPUs rely on a bus of limited bandwidth to transfer data to and from the CPU, do not allow dynamic memory allocation from GPU kernels, and have little hardware support for write conflicts. Therefore, a careful design and implementation is required to utilize the GPU for coprocessing database queries.In this article, we present our design, implementation, and evaluation of an in-memory relational query coprocessing system, GDB, on the GPU. Taking advantage of the GPU hardware features, we design a set of highly optimized data-parallel primitives such as split and sort, and use these primitives to implement common relational query processing algorithms. Our algorithms utilize the high parallelism as well as the high memory bandwidth of the GPU, and use parallel computation and memory optimizations to effectively reduce memory stalls. Furthermore, we propose coprocessing techniques that take into account both the computation resources and the GPU-CPU data transfer cost so that each operator in a query can utilize suitable processors—the CPU, the GPU, or both—for an optimized overall performance. We have evaluated our GDB system on a machine with an Intel quad-core CPU and an NVIDIA GeForce 8800 GTX GPU. Our workloads include microbenchmark queries on memory-resident data as well as TPC-H queries that involve complex data types and multiple query operators on data sets larger than the GPU memory. Our results show that our GPU-based algorithms are 2--27x faster than their optimized CPU-based counterparts on in-memory data. Moreover, the performance of our coprocessing scheme is similar to, or better than, both the GPU-only and the CPU-only schemes.},
+journal = {ACM Trans. Database Syst.},
+month = dec,
+articleno = {21},
+numpages = {39},
+keywords = {Relational database, graphics processors, join, parallel processing, primitive, sort}
+}

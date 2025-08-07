@@ -1,0 +1,351 @@
+% MARGINS
+\RequirePackage[a4paper, left= 1.5cm, right= 1.5cm, top= 2.5cm, bottom= 3cm]{geometry}
+\RequirePackage{changepage}
+
+% TEXT
+% \setlength{\parindent}{0pt}
+% \setlength{\parskip}{4pt}
+\linespread{1.15}
+
+% SECTION AND SUBSECTION STYLE
+\RequirePackage{titlesec}
+\titleformat{\section}{\normalfont\large}{\thesection}{0.5em}{}
+\titleformat{\subsection}{\normalfont\itshape\normalsize}{\thesection\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection}{1em}{}\renewcommand{\thesection}{\Roman{section}.}
+\renewcommand{\thesubsection}{\Alph{subsection}.}
+\renewcommand{\thesubsubsection}{\Alph{subsubsection}.}
+
+\titlespacing*{\section}{0pt}{6pt}{4pt}
+\titlespacing*{\subsection}{0pt}{3pt}{2pt}
+\titlespacing*{\subsubsection}{0pt}{1pt}{0pt}
+
+% CAPTIONS
+\RequirePackage[font= small, labelfont= bf]{caption}
+\RequirePackage{subcaption}
+
+% ENUMERATE AND ITEMIZE
+\RequirePackage{enumitem}
+\setlist[itemize]{topsep= 2pt, partopsep= 2pt}
+\setlist[enumerate]{topsep= 2pt, partopsep= 2pt}
+
+% FONT
+\RequirePackage{fontspec}
+
+% \setsansfont{TheSansUHH}[
+%     Path= ../.assets/font/TheSansUHH/,
+%     Scale= 0.92,
+%     Extension= .ttf,
+%     UprightFont= *-Regular2024,
+%     BoldFont= *-Bold2024,
+%     ItalicFont= *-RegularItalic2024,
+%     BoldItalicFont= *-BoldItalic2024,
+%     SmallCapsFont = {*-SemiLightCaps2024},
+%     BoldFeatures= {
+%         SmallCapsFont= {*-BoldCaps2024},
+%     },
+% ]
+
+\setmonofont{Courier New}
+
+\RequirePackage[T1]{fontenc}
+\RequirePackage{mathpazo}
+\RequirePackage{utopia}
+
+% \renewcommand{\familydefault}{\sfdefault}
+
+% HEADER -- FOOTER SETUP
+\RequirePackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\RequirePackage{lastpage}
+
+% DRAWING
+\RequirePackage{tikz}
+\RequirePackage{pgfkeys}
+\RequirePackage{pgfplots}
+\RequirePackage{pgfplotstable}
+\usetikzlibrary{chains, shapes.geometric, shapes.multipart, decorations, positioning, arrows, arrows.meta, backgrounds, fit, calc, shadings, shadows}
+\RequirePackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+% LISTINGS
+\RequirePackage{listings}
+\RequirePackage{lstautogobble}
+\RequirePackage{lstmisc}
+
+\lstdefinelanguage{pseudo}{
+    morekeywords= {if, then, else, do, downto, to, min, max, div, MOD, for, each, while, return, error, write, int, number, str, byte, string, log, in, break},
+    keywordstyle= \bfseries,
+    morecomment= [l]{//},
+    commentstyle= \color{gray}\itshape,
+    morestring= [b]",
+    sensitive= true
+}
+
+\lstdefinestyle{lststyle}{
+    language= pseudo,
+    commentstyle= \color{gray},
+    keywordstyle= \ttfamily\bfseries,
+    numberstyle= \ttfamily\scriptsize\color{gray},
+    basicstyle= \ttfamily\upshape,
+    linewidth= \textwidth,
+    frame= single,
+    xleftmargin= 4pt,
+    extendedchars=true,
+    breakatwhitespace= false,
+    breaklines= true,
+    autogobble= true,
+    captionpos= b,
+    keepspaces= true,
+    escapechar= \%,
+    numbers= left,
+    numbersep= 8pt,
+    showspaces= false,
+    showstringspaces= false,
+    showtabs= false,
+    tabsize= 4,
+    literate=
+        {<=}{{$\leq$}}1
+        {>=}{{$\geq$}}1
+        {!=}{{$\neq$}}1
+        {\\swap}{{$\leftrightarrow$}}1
+        {->}{{$\rightarrow$}}1
+        {<-}{{$\leftarrow$}}1
+        {\\lfloor}{{$\lfloor$}}1
+        {\\rfloor}{{$\rfloor$}}1
+        {\\lceil}{{$\lceil$}}1
+        {\\fceil}{{$\fceil$}}1
+        {\\gets}{{$\gets$}}1
+        {\\cdot}{{$\cdot$}}1
+        {\\equiv}{{$\equiv$}}1
+        {\\in}{{$\in$}}1
+        {\\exists}{{$\exists$}}1
+        {\\forall}{{$\forall$}}1
+        {\\circ}{{$\circ$}}1
+        {\\join}{{$\bowtie$}}1
+        {\\NN}{{$\mathbb{N}$}}1
+        {\\RR}{{$\mathbb{R}$}}1
+        {\\QQ}{{$\mathbb{Q}$}}1
+        {\\CC}{{$\mathbb{C}$}}1
+        {\\ZZ}{{$\mathbb{Z}$}}1
+        {\\subset}{{$\subset$}}1
+        {\\supset}{{$\supset$}}1
+        {\\subseteq}{{$\subseteq$}}1
+        {\\supseteq}{{$\supseteq$}}1
+        {\\nsubset}{{$\nsubset$}}1
+        {\\nexists}{{$\nexists$}}1
+        {\\land}{{$\land$}}1
+        {\\lor}{{$\lor$}}1
+        {\\ell}{{$\ell$}}1
+        {\\notin}{{$\notin$}}1
+        {\\sum}{{$\sum$}}1
+        {\\cup}{{$\cup$}}1
+        {\\emptyset}{{$\emptyset$}}1
+        {\\cap}{{$\cap$}}1
+        {True}{{$\top$}}1
+        {False}{{$\bot$}}1
+        {\\delta}{{$\delta$}}1
+}
+\lstset{style= lststyle}
+
+\lstset{numbers= left, numberblanklines= false, escapeinside= ||}
+\let\origthelstnumber\thelstnumber
+\makeatletter
+\newcommand*\Suppressnumber{%
+  \lst@AddToHook{OnNewLine}{%
+    \let\thelstnumber\relax%
+     \advance\c@lstnumber-\@ne\relax%
+    }%
+}
+
+\newcommand*\Reactivatenumber[1]{%
+  \setcounter{lstnumber}{\numexpr#1-1\relax}
+  \lst@AddToHook{OnNewLine}{%
+   \let\thelstnumber\origthelstnumber%
+   \refstepcounter{lstnumber}
+  }%
+}
+
+\makeatother
+
+% PICTURES
+\RequirePackage{graphicx}
+\RequirePackage{float}
+
+% REF, SUBCAPTIONS AND MULTIROW 
+\RequirePackage[
+    colorlinks= true,
+    linkcolor= uhhblue,
+    urlcolor= uhhblue,
+    citecolor= uhhblue
+]{hyperref}
+\RequirePackage{subcaption}
+\RequirePackage{multirow}
+
+% EXERCISEFORMAT
+\RequirePackage{enumerate}
+\newlist{afg}{enumerate}{3}
+
+\setlist[afg,1]{
+    topsep= 6pt,
+    itemsep= 6pt,
+    align= left,
+    leftmargin= 0pt,
+    labelindent= \parindent,
+    listparindent= \parindent,
+    labelwidth= 0pt,
+    itemindent= !,
+    start= 0,
+    before= \stepcounter{afgi},
+    font= \sffamily\bfseries,
+    label={Task \sheetnumber.\arabic{afgi}}
+}
+
+\setlist[afg,2]{
+    wide= 0pt,
+    widest= 99,
+    align= left,
+    leftmargin= *,
+    font= \sffamily\bfseries,
+    start= 1,
+    before= \normalsize\normalfont,
+    label= {\sheetnumber.\arabic{afgi}.\arabic*}
+}
+
+\setlist[afg,3]{
+    wide= 0pt,
+    widest= 99,
+    align= left,
+    leftmargin= *,
+    font= \sffamily\bfseries,
+    start= 1,
+    before= \normalsize\normalfont,
+    label= {\sheetnumber.\arabic{afgi}.\arabic{afgii}.\alph*}
+}
+
+% PROOF AND COUNTERPROOF
+\newcommand{\counterproofqed}{%
+    \tikz[x= 0.22em, y= 0.22em, line width= 0.032em] {%
+        \draw (0, 2.83) -- (2.83, 0) (0.71, 3.54) -- (3.54, 0.71) (0, 0.71) -- (2.83, 3.54) (0.71, 0) -- (3.54, 2.83);
+    }
+}
+
+\newcommand{\proofbox}{%
+    \tikz {%
+        \draw[black, fill= black!50, draw= none] (0, 0) rectangle (0.22, 0.22);
+    }
+}
+
+\def\tallqedX{\smash{\scalebox{.8}[1]{\proofbox}}}
+\def\tallqed{\ooalign{\tallqedX\cr\kern.2pt\tallqedX}}
+
+\makeatletter
+\newenvironment{beweis}[1][]{
+    \begin{adjustwidth}{1em}{0em} \normalfont
+        \trivlist
+        \item[\hskip\labelsep\textsc{\proofname\ifx&#1&\else{ }(#1)\fi.}]
+        }{
+        \hfill\tallqed\endtrivlist\@endpefalse
+    \end{adjustwidth}
+}
+
+\newenvironment{gegenbeweis}[1][]{
+    \begin{adjustwidth}{1em}{0em} \normalfont
+        \trivlist
+        \item[\hskip\labelsep\textsc{\proofname\ifx&#1&\else{ }(#1)\fi.}]
+        }{
+        \hfill\counterproofqed\endtrivlist\@endpefalse
+    \end{adjustwidth}
+}
+\makeatother
+
+% THEOREMSPACES
+\newtheoremstyle{slanted}
+    {4pt}
+    {4pt}
+    {\slshape}
+    {}
+    {\sffamily\bfseries}
+    {.}
+    {3pt}
+    {}
+\newtheoremstyle{uhh}
+    {4pt}
+    {4pt}
+    {}
+    {}
+    {\sffamily\bfseries}
+    {.}
+    {3pt}
+    {}
+\newtheorem{Theorem}{Theorem}[section]
+
+\theoremstyle{uhh}
+\newtheorem{lemma}[Theorem]{Lemma}
+\newtheorem{satz}[Theorem]{Satz}
+\newtheorem{korollar}[Theorem]{Korollar}
+\newtheorem{beispiel}[Theorem]{Beispiel}
+\newtheorem{theorem}[Theorem]{Theorem}
+
+\theoremstyle{slanted}
+\newtheorem{definition}[Theorem]{Definition}
+
+% COLORBOXES
+\usepackage[most]{tcolorbox}
+
+% SOLUTION
+\tcbuselibrary{skins, breakable}
+
+\newtcolorbox{lsg}{
+  breakable,
+  enhanced,
+  parbox=false,
+  before upper=\par\noindent,
+  colback=gray!10,
+  colframe=uhhblue,
+  coltext=black,
+  boxrule=0.7pt,
+  arc=0mm,
+  left=1em,
+  right=1em,
+  top=0.8em,
+  bottom=0.8em,
+  fonttitle=\bfseries\scshape,
+  fontupper=\small,
+  title=Proposed Solution,
+}
+
+\newtcolorbox{quotebox}{
+  breakable,
+  enhanced,
+  parbox=false,
+  before upper=\par\noindent,
+  colback=gray!10,
+  colframe=gray!20,
+  coltext=black,
+  boxrule=0.7pt,
+  arc=0mm,
+  left=1em,
+  right=1em,
+  top=0.8em,
+  bottom=0.8em,
+  fonttitle=\bfseries\scshape,
+  fontupper=\small,
+}
+
+% \newenvironment{lsg}{
+%     \color{black!67!uhhblue}
+%     \begin{adjustwidth}{0em}{0em}{\scshape\bfseries Proposed Solution \;}\normalfont\small
+%     }{
+%     \end{adjustwidth}
+% }
+
+% TASKPOINTS
+\RequirePackage{marginnote}
+
+\newcommand{\mptaskpoints}[1]{\phantom{\:}\!\!\!\marginpar{\color{black}{\rule{0.75cm}{0.25pt}}~$\Sigma$~/~#1~\textit{P}$_\text{\bfseries\sheetnumber.\arabic{afgi}}$}}
+
+\newcommand{\mpsubtaskpoints}[1]{\phantom{\:}\!\!\!\marginpar{\color{black}{\rule{0.75cm}{0.25pt}}~/~#1~\textit{P}$_\text{\bfseries\sheetnumber.\arabic{afgi}.\arabic{afgii}}$}}
+
+% TASKLABEL
+\newcommand{\tasklabel}[1]{{\bfseries(#1)\;}}
